@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import git
 import numpy as np
 import pathlib
 import torch
@@ -128,6 +129,22 @@ class TestVideoUpload:
         _log(logger, 2)
 
         assert logger.writer.videos == [(first, 0), (second, 1)]
+
+
+def test_git_diff_keeps_non_utf8_bytes(tmp_path: pathlib.Path) -> None:
+    """The stored git diff contains the original bytes of modified files that are not UTF-8 encoded."""
+    repo = git.Repo.init(tmp_path / "repo")
+    source = tmp_path / "repo" / "config.txt"
+    source.write_bytes(b"limit\n")
+    repo.index.add([str(source)])
+    repo.index.commit("Add config")
+    source.write_bytes(b"limit 5\xb0\n")
+    logger = _make_logger(tmp_path / "log")
+    logger.git_status_repos = [str(source)]
+
+    (diff_file,) = logger._store_code_state()
+
+    assert b"+limit 5\xb0" in pathlib.Path(diff_file).read_bytes()
 
 
 def test_step_metrics_accumulate_over_completed_episodes(tmp_path: pathlib.Path) -> None:
